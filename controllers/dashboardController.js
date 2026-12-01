@@ -47,7 +47,7 @@ export const getDashboard = async (req, res) => {
         missingPunchOuts,
         allInvites,
       ] = await Promise.all([
-        Employee.find({ isDeleted: { $ne: true } })
+        Employee.find({ isDeleted: { $ne: true }, employmentStatus: { $ne: "INACTIVE" } })
           .populate("department", "name")
           .select("firstName lastName position department profile_img email attendanceExempt")
           .lean(),
@@ -61,7 +61,7 @@ export const getDashboard = async (req, res) => {
         Department.countDocuments(),
         // Department Distribution
         Employee.aggregate([
-          { $match: { isDeleted: { $ne: true } } },
+          { $match: { isDeleted: { $ne: true }, employmentStatus: { $ne: "INACTIVE" } } },
           { $group: { _id: "$department", count: { $sum: 1 } } },
           {
             $lookup: {

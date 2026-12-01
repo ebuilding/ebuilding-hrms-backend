@@ -78,6 +78,7 @@ export const calculateMonthlyReportData = async (monthStr) => {
     }).lean(),
     Employee.find({
       isDeleted: false,
+      employmentStatus: { $ne: "INACTIVE" },
       $or: [
         { approvalStatus: ApprovalStatus.APPROVED },
         { approvalStatus: { $exists: false } },
