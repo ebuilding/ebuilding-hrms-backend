@@ -59,6 +59,12 @@ const employeeSchema = new mongoose.Schema(
       ref: "Department",
       required: true,
     },
+    reportingTo: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "Employee",
+      default: null,
+      index: true,
+    },
     leaveBalance: {
       paid: { type: Number, default: 0 },
       compOff: { type: Number, default: 0 },

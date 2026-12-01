@@ -17,6 +17,7 @@ import {
   settlePaidLeaveApproval,
 } from "../utils/paidLeave.js";
 import { LeaveType, LeaveStatus, DayType, AttendanceStatus, UserRole } from "../constants/enums.js";
+import { getSubordinateIds } from "../utils/teamHierarchy.js";
 
 const TZ = "Asia/Kolkata";
 
@@ -1090,7 +1091,12 @@ export const getLeaveCalendar = async (req, res) => {
     if (!isAdmin) {
       const employee = await Employee.findOne({ userId: session.userId });
       if (!employee) return res.status(404).json({ error: "Employee not found" });
-      query.employeeId = employee._id;
+      if (req.query.teamOnly === "true") {
+        const subordinateIds = await getSubordinateIds(employee._id);
+        query.employeeId = { $in: subordinateIds };
+      } else {
+        query.employeeId = employee._id;
+      }
     }
 
     const [leaves, holidays, overrides] = await Promise.all([

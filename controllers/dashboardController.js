@@ -373,6 +373,7 @@ export const getDashboard = async (req, res) => {
         },
         recentLeaves: recentLeaves.map((l) => ({
           id: l._id,
+          employeeId: l.employeeId?._id,
           employeeName: `${l.employeeId?.firstName} ${l.employeeId?.lastName}`,
           type: l.type,
           startDate: l.startDate,
