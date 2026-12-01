@@ -103,6 +103,12 @@ export const login = async (req, res) => {
             "Your account access has been revoked by an administrator. Please contact your company administrator.",
         });
       }
+      if (employee.isDeleted || employee.employmentStatus === EmploymentStatus.INACTIVE) {
+        return res.status(403).json({
+          error:
+            "Your account is currently inactive. Please contact your company administrator.",
+        });
+      }
     }
 
     const tokens = await generateTokens(user, req);

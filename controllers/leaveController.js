@@ -121,7 +121,7 @@ export const createLeave = async (req, res) => {
     const session = req.session;
     const employee = await Employee.findOne({ userId: session.userId });
     if (!employee) return res.status(404).json({ error: "Employee not found" });
-    if (employee.isDeleted) {
+    if (employee.isDeleted || employee.employmentStatus === "INACTIVE") {
       return res.status(403).json({
         error: "Your account is deactivated. You cannot apply for leave.",
       });
@@ -955,7 +955,7 @@ export const adminCreateLeave = async (req, res) => {
 
     const employee = await Employee.findById(employeeId);
     if (!employee) return res.status(404).json({ error: "Employee not found" });
-    if (employee.isDeleted) {
+    if (employee.isDeleted || employee.employmentStatus === "INACTIVE") {
       return res.status(403).json({ error: "Employee account is deactivated" });
     }
 

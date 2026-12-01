@@ -109,7 +109,7 @@ export const clockInOut = async (req, res) => {
     }
 
     if (!employee) return res.status(404).json({ error: "Employee not found" });
-    if (employee.isDeleted)
+    if (employee.isDeleted || employee.employmentStatus === "INACTIVE")
       return res.status(403).json({
         error: "Your account is deactivated. You cannot clock in/out.",
       });
