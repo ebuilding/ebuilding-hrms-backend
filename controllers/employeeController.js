@@ -14,6 +14,7 @@ import {
   LeaveType,
   LeaveStatus,
 } from "../constants/enums.js";
+import { getSubordinateIds } from "../utils/teamHierarchy.js";
 
 const TZ = "Asia/Kolkata";
 
@@ -69,9 +70,23 @@ export const getEmployees = async (req, res) => {
 export const getEmployeeById = async (req, res) => {
   try {
     const { id } = req.params;
+
+    if (req.session?.role !== UserRole.ADMIN) {
+      const requester = await Employee.findOne({ userId: req.session?.userId }).lean();
+      if (!requester) {
+        return res.status(403).json({ error: "Access denied" });
+      }
+      const subordinateIds = await getSubordinateIds(requester._id);
+      const isSubordinate = subordinateIds.some((subId) => subId.toString() === id);
+      if (!isSubordinate && requester._id.toString() !== id) {
+        return res.status(403).json({ error: "You do not have access to view this employee profile" });
+      }
+    }
+
     const employee = await Employee.findById(id)
       .populate("userId", "email role")
       .populate("department", "name")
+      .populate("reportingTo", "firstName lastName position")
       .lean();
 
     if (!employee) {
@@ -228,7 +243,11 @@ export const updateEmployee = async (req, res) => {
     // Update employee fields (including nested objects)
     Object.keys(employeeData).forEach((key) => {
       if (employeeData[key] !== undefined) {
-        employee[key] = employeeData[key];
+        if (key === "reportingTo" && (!employeeData[key] || employeeData[key] === "ADMIN_ROOT")) {
+          employee[key] = null;
+        } else {
+          employee[key] = employeeData[key];
+        }
       }
     });
 
