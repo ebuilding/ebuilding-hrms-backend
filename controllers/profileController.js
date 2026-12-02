@@ -14,6 +14,7 @@ export const getProfile = async (req, res) => {
     })
       .populate("userId", "email role")
       .populate("department", "name")
+      .populate("reportingTo", "firstName lastName position")
       .lean();
 
     if (!employee) {
