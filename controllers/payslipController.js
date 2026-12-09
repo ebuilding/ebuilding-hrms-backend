@@ -1,6 +1,8 @@
 import Employee from "../models/Employee.js";
 import Payslip from "../models/Payslip.js";
 import { UserRole } from "../constants/enums.js";
+import { orgFilter, orgStamp } from "../utils/orgScope.js";
+import { getResolvedPermissionsCached } from "../middleware/auth.js";
 
 // Create payslip
 // POST /api/payslips
@@ -24,6 +26,7 @@ export const createPayslip = async (req, res) => {
       allowances: Number(allowances || 0),
       deductions: Number(deductions || 0),
       netSalary,
+      ...orgStamp(req),
     });
 
     return res.json({ success: true, data: payslip });
@@ -37,9 +40,13 @@ export const createPayslip = async (req, res) => {
 export const getPayslips = async (req, res) => {
   try {
     const session = req.session;
-    const isAdmin = session.role === UserRole.ADMIN;
+    const resolved = await getResolvedPermissionsCached(req);
+    const isAdmin =
+      session.role === UserRole.ADMIN ||
+      resolved.permission_source === "full_access" ||
+      Boolean(resolved.resolved_permissions?.PAYSLIPS?.create || resolved.resolved_permissions?.PAYSLIPS?.edit);
     if (isAdmin) {
-      const payslips = await Payslip.find()
+      const payslips = await Payslip.find(orgFilter(req))
         .populate("employeeId")
         .sort({ createdAt: -1 });
       const data = payslips.map((p) => {
@@ -53,9 +60,13 @@ export const getPayslips = async (req, res) => {
       });
       return res.json({ data });
     } else {
-      const employee = await Employee.findOne({ userId: session.userId });
+      const employee = await Employee.findOne(
+        orgFilter(req, { userId: session.userId }),
+      );
       if (!employee) return res.status(404).json({ error: "Not found" });
-      const payslips = await Payslip.find({ employeeId: employee._id }).sort({
+      const payslips = await Payslip.find(
+        orgFilter(req, { employeeId: employee._id }),
+      ).sort({
         createdAt: -1,
       });
       return res.json({ data: payslips });

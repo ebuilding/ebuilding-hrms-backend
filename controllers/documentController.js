@@ -1,6 +1,7 @@
 import CompanyDocument from "../models/CompanyDocument.js";
 import DocumentAcknowledgment from "../models/DocumentAcknowledgment.js";
 import Employee from "../models/Employee.js";
+import { orgFilter, orgStamp } from "../utils/orgScope.js";
 
 // ADMIN: Create a new generic company policy document
 export const createCompanyDocument = async (req, res) => {
@@ -13,6 +14,7 @@ export const createCompanyDocument = async (req, res) => {
       requiresSignature,
       version,
       createdBy: req.session.userId,
+      ...orgStamp(req),
     });
     return res.status(201).json({ message: "Document created successfully", document });
   } catch (error) {
@@ -23,7 +25,7 @@ export const createCompanyDocument = async (req, res) => {
 // ADMIN: Get all company documents
 export const getCompanyDocuments = async (req, res) => {
   try {
-    const documents = await CompanyDocument.find({}).sort({ createdAt: -1 });
+    const documents = await CompanyDocument.find(orgFilter(req)).sort({ createdAt: -1 });
     return res.json(documents);
   } catch (error) {
     return res.status(500).json({ error: error.message });
@@ -34,12 +36,14 @@ export const getCompanyDocuments = async (req, res) => {
 export const distributeDocument = async (req, res) => {
   try {
     const { id } = req.params;
-    const document = await CompanyDocument.findById(id);
+    const document = await CompanyDocument.findOne(orgFilter(req, { _id: id }));
     if (!document || !document.requiresSignature) {
       return res.status(400).json({ error: "Document not found or does not require signature" });
     }
 
-    const employees = await Employee.find({ isDeleted: false, employmentStatus: "ACTIVE" });
+    const employees = await Employee.find(
+      orgFilter(req, { isDeleted: false, employmentStatus: "ACTIVE" }),
+    );
     const acknowledgments = [];
 
     for (const emp of employees) {
@@ -49,6 +53,7 @@ export const distributeDocument = async (req, res) => {
         acknowledgments.push({
           documentId: id,
           employeeId: emp._id,
+          ...orgStamp(req),
         });
       }
     }
@@ -67,7 +72,9 @@ export const distributeDocument = async (req, res) => {
 export const getDocumentSignatures = async (req, res) => {
   try {
     const { id } = req.params;
-    const signatures = await DocumentAcknowledgment.find({ documentId: id })
+    const signatures = await DocumentAcknowledgment.find(
+      orgFilter(req, { documentId: id }),
+    )
       .populate("employeeId", "firstName lastName email department")
       .sort({ status: 1, createdAt: -1 });
     return res.json(signatures);
@@ -79,10 +86,12 @@ export const getDocumentSignatures = async (req, res) => {
 // EMPLOYEE: Get my documents (Pending and Signed)
 export const getMyDocuments = async (req, res) => {
   try {
-    const employee = await Employee.findOne({ userId: req.session.userId });
+    const employee = await Employee.findOne(orgFilter(req, { userId: req.session.userId }));
     if (!employee) return res.status(404).json({ error: "Employee not found" });
 
-    let requiredDocs = await DocumentAcknowledgment.find({ employeeId: employee._id })
+    let requiredDocs = await DocumentAcknowledgment.find(
+      orgFilter(req, { employeeId: employee._id }),
+    )
       .populate("documentId")
       .sort({ status: -1, createdAt: -1 }); // PENDING first, then SIGNED
 
@@ -94,7 +103,9 @@ export const getMyDocuments = async (req, res) => {
     });
 
     // 2. Get all active company documents that DO NOT require a signature
-    const generalDocs = await CompanyDocument.find({ isActive: true, requiresSignature: false });
+    const generalDocs = await CompanyDocument.find(
+      orgFilter(req, { isActive: true, requiresSignature: false }),
+    );
 
     const formattedGeneralDocs = generalDocs.map(doc => ({
       _id: doc._id, // Use the document's own ID as the row key

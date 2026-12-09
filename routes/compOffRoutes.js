@@ -1,5 +1,5 @@
 import express from "express";
-import { protect, protectAdmin } from "../middleware/auth.js";
+import { protect, requirePermission } from "../middleware/auth.js";
 import {
   getEligibleDays,
   requestCompOff,
@@ -21,7 +21,7 @@ router.post("/request", requestCompOff);
 router.get("/requests", getCompOffRequests);
 
 // Admin review actions
-router.patch("/requests/:id/approve", protectAdmin, approveCompOffRequest);
-router.patch("/requests/:id/reject", protectAdmin, rejectCompOffRequest);
+router.patch("/requests/:id/approve", requirePermission("LEAVE", "approve"), approveCompOffRequest);
+router.patch("/requests/:id/reject", requirePermission("LEAVE", "approve"), rejectCompOffRequest);
 
 export default router;

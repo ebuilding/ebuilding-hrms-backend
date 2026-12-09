@@ -3,6 +3,18 @@ import { AttendanceStatus, DayType } from "../constants/enums.js";
 
 const attendanceSchema = new mongoose.Schema(
   {
+    tenantId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "Tenant",
+      default: null,
+      index: true,
+    },
+    organizationId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "Organization",
+      default: null,
+      index: true,
+    },
     employeeId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "Employee",
@@ -31,7 +43,8 @@ const attendanceSchema = new mongoose.Schema(
   { timestamps: true },
 );
 
-attendanceSchema.index({ employeeId: 1, date: 1 }, { unique: true });
+attendanceSchema.index({ organizationId: 1, employeeId: 1, date: 1 }, { unique: true });
+attendanceSchema.index({ organizationId: 1, date: 1, status: 1 });
 
 const Attendance =
   mongoose.models.Attendance || mongoose.model("Attendance", attendanceSchema);

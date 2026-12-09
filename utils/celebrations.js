@@ -1,5 +1,6 @@
 import moment from "moment-timezone";
 import Employee from "../models/Employee.js";
+import { orgFilter } from "./orgScope.js";
 import sendEmail from "../config/nodemailer.js";
 import {
   getBirthdayWishEmail,
@@ -12,8 +13,10 @@ const TZ = "Asia/Kolkata";
  * Calculates today and upcoming celebrations (Birthdays & Work Anniversaries)
  * @param {number} daysWindow - Lookahead window in days (default 30)
  */
-export const getCelebrationsData = async (daysWindow = 30) => {
-  const employees = await Employee.find({ isDeleted: { $ne: true } })
+export const getCelebrationsData = async (daysWindow = 30, req = null) => {
+  const employees = await Employee.find(
+    orgFilter(req, { isDeleted: { $ne: true }, employmentStatus: { $ne: "INACTIVE" } }),
+  )
     .populate("department", "name")
     .select("firstName lastName email position department profile_img joinDate personalInfo")
     .lean();

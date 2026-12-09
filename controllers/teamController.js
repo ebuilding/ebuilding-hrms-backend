@@ -15,6 +15,7 @@ import {
   wouldCreateCycle,
 } from "../utils/teamHierarchy.js";
 import { getCelebrationsData } from "../utils/celebrations.js";
+import { orgFilter } from "../utils/orgScope.js";
 
 const TZ = "Asia/Kolkata";
 
@@ -46,7 +47,7 @@ export const getTeamStatus = async (req, res) => {
       return res.json({ isAdmin: true, isTeamLead: false, subordinateCount: 0 });
     }
 
-    const employee = await Employee.findOne({ userId: session.userId }).lean();
+    const employee = await Employee.findOne(orgFilter(req, { userId: session.userId })).lean();
     if (!employee) {
       return res.json({ isAdmin: false, isTeamLead: false, subordinateCount: 0 });
     }
@@ -76,10 +77,10 @@ export const getTeamTree = async (req, res) => {
     const session = req.session;
     const isAdmin = session.role === UserRole.ADMIN;
 
-    const activeEmployees = await Employee.find({
+    const activeEmployees = await Employee.find(orgFilter(req, {
       isDeleted: { $ne: true },
       employmentStatus: { $ne: EmploymentStatus.INACTIVE },
-    })
+    }))
       .populate("department", "name")
       .select(
         "firstName lastName position department profile_img email employmentStatus reportingTo"
@@ -133,7 +134,7 @@ export const getTeamTree = async (req, res) => {
     }
 
     // Team Lead view
-    const employee = await Employee.findOne({ userId: session.userId }).lean();
+    const employee = await Employee.findOne(orgFilter(req, { userId: session.userId })).lean();
     if (!employee) {
       return res.status(404).json({ error: "Employee not found" });
     }

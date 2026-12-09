@@ -3,12 +3,12 @@ import {
   getLeavePolicy,
   saveLeavePolicy,
 } from "../controllers/leavePolicyController.js";
-import { protect, protectAdmin } from "../middleware/auth.js";
+import { protect, requirePermission } from "../middleware/auth.js";
 
 const leavePolicyRouter = Router();
 
-leavePolicyRouter.use(protect, protectAdmin);
-leavePolicyRouter.get("/", getLeavePolicy);
-leavePolicyRouter.put("/", saveLeavePolicy);
+leavePolicyRouter.use(protect);
+leavePolicyRouter.get("/", requirePermission("SETTINGS", "view"), getLeavePolicy);
+leavePolicyRouter.put("/", requirePermission("SETTINGS", "edit"), saveLeavePolicy);
 
 export default leavePolicyRouter;

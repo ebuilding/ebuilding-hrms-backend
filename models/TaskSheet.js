@@ -7,6 +7,8 @@ const taskSchema = new mongoose.Schema({
 
 const taskSheetSchema = new mongoose.Schema(
   {
+    tenantId: { type: mongoose.Schema.Types.ObjectId, ref: "Tenant", default: null, index: true },
+    organizationId: { type: mongoose.Schema.Types.ObjectId, ref: "Organization", default: null, index: true },
     userId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "User",

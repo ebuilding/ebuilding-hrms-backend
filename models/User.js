@@ -14,6 +14,11 @@ const userSchema = new mongoose.Schema(
       type: Boolean,
       default: true,
     },
+    customRoleId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "Role",
+      default: null,
+    },
   },
   { timestamps: true },
 );

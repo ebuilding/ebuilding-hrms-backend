@@ -3,15 +3,18 @@ import LeaveApplication from "../models/LeaveApplication.js";
 import User from "../models/User.js";
 import { UserRole, LeaveType, LeaveStatus } from "../constants/enums.js";
 import { updateProfileSchema } from "../validators/employeeValidator.js";
+import { orgFilter } from "../utils/orgScope.js";
 
 // Get profile
 // GET /api/profile
 export const getProfile = async (req, res) => {
   try {
     const session = req.session;
-    const employee = await Employee.findOne({
-      userId: session.userId,
-    })
+    const employee = await Employee.findOne(
+      orgFilter(req, {
+        userId: session.userId,
+      }),
+    )
       .populate("userId", "email role")
       .populate("department", "name")
       .populate("reportingTo", "firstName lastName position")
@@ -70,7 +73,7 @@ export const getProfile = async (req, res) => {
 export const updateProfile = async (req, res) => {
   try {
     const session = req.session;
-    const employee = await Employee.findOne({ userId: session.userId });
+    const employee = await Employee.findOne(orgFilter(req, { userId: session.userId }));
 
     if (!employee) {
       return res.status(404).json({ error: "Employee profile not found" });

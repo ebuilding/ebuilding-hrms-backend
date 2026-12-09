@@ -19,7 +19,14 @@ import {
   UserRole,
   PasswordResetReason,
   PasswordResetConfig,
+  TenantPlan,
+  TenantStatus,
+  OrganizationStatus,
 } from "../constants/enums.js";
+import Tenant from "../models/Tenant.js";
+import Organization from "../models/Organization.js";
+import OrganizationMember from "../models/OrganizationMember.js";
+import Department from "../models/Department.js";
 import { getAttendanceShiftConfig } from "../utils/shiftConfig.js";
 
 const REFRESH_TOKEN_LIFETIME_DAYS = 30;
@@ -35,7 +42,7 @@ export const generateTokens = async (user, req = null) => {
   };
 
   const token = jwt.sign(payload, process.env.JWT_SECRET, {
-    expiresIn: "15m",
+    expiresIn: user.role === UserRole.SUPER_ADMIN ? "4h" : "15m",
   });
 
   const refreshTokenStr = crypto.randomBytes(40).toString("hex");
@@ -65,8 +72,11 @@ export const login = async (req, res) => {
       return res.status(400).json({ error: "Email and password are required" });
     }
 
-    const user = await User.findOne({ email });
-    if (!user) {
+    const emailTrimmed = String(email).trim();
+    const user = await User.findOne({
+      email: { $regex: `^${emailTrimmed.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`, $options: "i" },
+    });
+    if (!user || !user.password) {
       return res.status(401).json({ error: "Invalid credentials" });
     }
 
@@ -633,5 +643,112 @@ export const resetPassword = async (req, res) => {
   } catch (error) {
     console.error("Reset password error:", error);
     return res.status(500).json({ error: "Failed to reset password." });
+  }
+};
+
+// Public Tenant + Initial Organization Self-Signup
+// POST /api/auth/register-tenant
+export const registerTenant = async (req, res) => {
+  try {
+    const {
+      tenantName,
+      organizationName,
+      email,
+      password,
+      industry = "Technology",
+      plan = TenantPlan.FREE,
+    } = req.body;
+
+    if (!tenantName?.trim() || !email?.trim() || !password?.trim()) {
+      return res.status(400).json({
+        error: "Company name, email, and password are required",
+      });
+    }
+
+    const emailNorm = email.trim().toLowerCase();
+    const existing = await User.findOne({ email: emailNorm }).lean();
+    if (existing) {
+      return res.status(400).json({ error: "An account with this email already exists" });
+    }
+
+    const baseSlug =
+      tenantName
+        .toLowerCase()
+        .trim()
+        .replace(/[^a-z0-9]+/g, "-")
+        .replace(/(^-|-$)/g, "") || "company";
+    const slugExists = await Tenant.exists({ slug: baseSlug });
+    const slug = slugExists ? `${baseSlug}-${Date.now().toString().slice(-4)}` : baseSlug;
+
+    const hashedPassword = await bcrypt.hash(password, 10);
+    const ownerUser = await User.create({
+      email: emailNorm,
+      password: hashedPassword,
+      role: UserRole.TENANT_OWNER,
+      isApproved: true,
+    });
+
+    const validPlan = Object.values(TenantPlan).includes(plan) ? plan : TenantPlan.FREE;
+    const planLimits = {
+      [TenantPlan.FREE]: { maxOrganizations: 1, maxEmployees: 25 },
+      [TenantPlan.PRO]: { maxOrganizations: 5, maxEmployees: 250 },
+      [TenantPlan.ENTERPRISE]: { maxOrganizations: 50, maxEmployees: 5000 },
+    }[validPlan];
+
+    const tenant = await Tenant.create({
+      name: tenantName.trim(),
+      slug,
+      ownerUserId: ownerUser._id,
+      plan: validPlan,
+      maxOrganizations: planLimits.maxOrganizations,
+      maxEmployees: planLimits.maxEmployees,
+      contactEmail: emailNorm,
+      status: TenantStatus.ACTIVE,
+    });
+
+    const orgName = (organizationName || tenantName).trim();
+    const orgSlug =
+      orgName
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, "-")
+        .replace(/(^-|-$)/g, "") || "main";
+
+    const organization = await Organization.create({
+      tenantId: tenant._id,
+      name: orgName,
+      slug: orgSlug,
+      industry,
+      status: OrganizationStatus.ACTIVE,
+      createdBy: ownerUser._id,
+    });
+
+    await Promise.all([
+      OrganizationMember.create({
+        userId: ownerUser._id,
+        tenantId: tenant._id,
+        organizationId: organization._id,
+        role: UserRole.ADMIN,
+        isDefault: true,
+        status: "ACTIVE",
+      }),
+      Department.create({
+        tenantId: tenant._id,
+        organizationId: organization._id,
+        name: "General",
+        description: "Default Department",
+      }),
+    ]);
+
+    const tokens = await generateTokens(ownerUser, req);
+
+    return res.status(201).json({
+      success: true,
+      ...tokens,
+      tenant,
+      organization,
+    });
+  } catch (error) {
+    console.error("registerTenant error:", error);
+    return res.status(500).json({ error: "Failed to register organization" });
   }
 };

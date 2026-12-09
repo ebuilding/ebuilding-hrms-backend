@@ -9,6 +9,7 @@ import {
   forgotPassword,
   verifyResetToken,
   resetPassword,
+  registerTenant,
 } from "../controllers/authController.js";
 import { protect } from "../middleware/auth.js";
 
@@ -18,6 +19,7 @@ authRouter.post("/login", login);
 authRouter.post("/refresh-token", refreshToken);
 authRouter.post("/logout", logout);
 authRouter.post("/register-employee", registerEmployee);
+authRouter.post("/register-tenant", registerTenant);
 authRouter.get("/session", protect, session);
 authRouter.post("/change-password", protect, changePassword);
 

@@ -24,6 +24,18 @@ const affectedLeaveSchema = new mongoose.Schema(
 
 const calendarOverrideSchema = new mongoose.Schema(
   {
+    tenantId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "Tenant",
+      index: true,
+      default: null,
+    },
+    organizationId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "Organization",
+      index: true,
+      default: null,
+    },
     type: {
       type: String,
       enum: Object.values(CalendarOverrideType),
@@ -64,8 +76,8 @@ const calendarOverrideSchema = new mongoose.Schema(
   { timestamps: true },
 );
 
-calendarOverrideSchema.index({ date: 1, year: 1 });
-calendarOverrideSchema.index({ swapDate: 1, year: 1 });
+calendarOverrideSchema.index({ organizationId: 1, date: 1, year: 1 });
+calendarOverrideSchema.index({ organizationId: 1, swapDate: 1, year: 1 });
 
 const CalendarOverride =
   mongoose.models.CalendarOverride ||

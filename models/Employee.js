@@ -12,7 +12,19 @@ const employeeSchema = new mongoose.Schema(
       type: mongoose.Schema.Types.ObjectId,
       ref: "User",
       required: true,
-      unique: true,
+      index: true,
+    },
+    tenantId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "Tenant",
+      default: null,
+      index: true,
+    },
+    organizationId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "Organization",
+      default: null,
+      index: true,
     },
     firstName: { type: String, required: true },
     lastName: { type: String, required: true },
@@ -112,6 +124,10 @@ const employeeSchema = new mongoose.Schema(
   },
   { timestamps: true },
 );
+
+employeeSchema.index({ organizationId: 1, userId: 1 }, { unique: true, sparse: true });
+employeeSchema.index({ organizationId: 1, isDeleted: 1, employmentStatus: 1 });
+employeeSchema.index({ organizationId: 1, reportingTo: 1 });
 
 const Employee =
   mongoose.models.Employee || mongoose.model("Employee", employeeSchema);

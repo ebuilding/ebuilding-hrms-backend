@@ -11,7 +11,7 @@ import {
   rejectSubmission,
   revokeSubmission,
 } from "../controllers/inviteController.js";
-import { protect, protectAdmin } from "../middleware/auth.js";
+import { protect, requirePermission } from "../middleware/auth.js";
 
 const router = express.Router();
 
@@ -20,16 +20,15 @@ router.get("/validate/:token", validateInvite);
 router.get("/correction/validate/:token", validateCorrectionToken);
 router.put("/correction/resubmit/:token", resubmitCorrection);
 
-// Admin-only routes
+// Protected invite routes (governed by EMPLOYEES RBAC)
 router.use(protect);
-router.use(protectAdmin);
 
-router.post("/", createInvite);
-router.get("/", getInvites);
-router.delete("/:id", deleteInvite);
-router.patch("/:id/toggle-status", toggleInviteStatus);
-router.patch("/:inviteId/submissions/:employeeId/approve", approveSubmission);
-router.patch("/:inviteId/submissions/:employeeId/reject", rejectSubmission);
-router.patch("/:inviteId/submissions/:employeeId/revoke", revokeSubmission);
+router.post("/", requirePermission("EMPLOYEES", "create"), createInvite);
+router.get("/", requirePermission("EMPLOYEES", "view"), getInvites);
+router.delete("/:id", requirePermission("EMPLOYEES", "delete"), deleteInvite);
+router.patch("/:id/toggle-status", requirePermission("EMPLOYEES", "update"), toggleInviteStatus);
+router.patch("/:inviteId/submissions/:employeeId/approve", requirePermission("EMPLOYEES", "update"), approveSubmission);
+router.patch("/:inviteId/submissions/:employeeId/reject", requirePermission("EMPLOYEES", "update"), rejectSubmission);
+router.patch("/:inviteId/submissions/:employeeId/revoke", requirePermission("EMPLOYEES", "update"), revokeSubmission);
 
 export default router;

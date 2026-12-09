@@ -11,6 +11,7 @@ import {
   syncAllCalendarOverridesWithLeaves,
 } from "../utils/leaveReversal.js";
 import { sendCalendarOverrideNotifications } from "../utils/calendarOverrideEmail.js";
+import { orgFilter } from "../utils/orgScope.js";
 
 const TIMEZONE = "Asia/Kolkata";
 
@@ -24,7 +25,7 @@ export const getCalendarOverrides = async (req, res) => {
       ? parseInt(req.query.year, 10)
       : moment.tz(TIMEZONE).year();
 
-    const overrides = await CalendarOverride.find({ year })
+    const overrides = await CalendarOverride.find(orgFilter(req, { year }))
       .sort({ date: 1 })
       .lean();
 
@@ -120,10 +121,12 @@ export const createCalendarOverride = async (req, res) => {
       conflictQuery.push({ swapDate: normalizedSwapDate });
     }
 
-    const existingConflict = await CalendarOverride.findOne({
-      year,
-      $or: conflictQuery,
-    });
+    const existingConflict = await CalendarOverride.findOne(
+      orgFilter(req, {
+        year,
+        $or: conflictQuery,
+      }),
+    );
 
     if (existingConflict) {
       return res.status(400).json({
@@ -136,10 +139,12 @@ export const createCalendarOverride = async (req, res) => {
     const queryRangeEnd = (swapMoment || targetMoment).clone().add(7, "days").toDate();
 
     const [holidays, weekOffConfigDoc] = await Promise.all([
-      Holiday.find({
-        date: { $gte: queryRangeStart, $lte: queryRangeEnd },
-      }).lean(),
-      Config.findOne({ key: "weekOffDays" }).lean(),
+      Holiday.find(
+        orgFilter(req, {
+          date: { $gte: queryRangeStart, $lte: queryRangeEnd },
+        }),
+      ).lean(),
+      Config.findOne(orgFilter(req, { key: "weekOffDays" })).lean(),
     ]);
 
     const weekOffConfig = weekOffConfigDoc?.value || { weeklyDays: ["Sunday"], monthlyDays: {} };

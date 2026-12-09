@@ -3,8 +3,26 @@
  */
 
 export const UserRole = Object.freeze({
+  SUPER_ADMIN: "SUPER_ADMIN",
+  TENANT_OWNER: "TENANT_OWNER",
   ADMIN: "ADMIN",
   EMPLOYEE: "EMPLOYEE",
+});
+
+export const TenantStatus = Object.freeze({
+  ACTIVE: "ACTIVE",
+  SUSPENDED: "SUSPENDED",
+});
+
+export const TenantPlan = Object.freeze({
+  FREE: "FREE",
+  PRO: "PRO",
+  ENTERPRISE: "ENTERPRISE",
+});
+
+export const OrganizationStatus = Object.freeze({
+  ACTIVE: "ACTIVE",
+  SUSPENDED: "SUSPENDED",
 });
 
 export const ApprovalStatus = Object.freeze({
@@ -147,6 +165,9 @@ export const PasswordResetConfig = Object.freeze({
 
 export default {
   UserRole,
+  TenantStatus,
+  TenantPlan,
+  OrganizationStatus,
   ApprovalStatus,
   EmploymentStatus,
   Gender,

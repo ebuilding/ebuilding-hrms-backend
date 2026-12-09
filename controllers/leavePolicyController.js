@@ -1,13 +1,14 @@
 import Employee from "../models/Employee.js";
 import LeavePolicy from "../models/LeavePolicy.js";
 import { recordOpeningBalances } from "../utils/paidLeave.js";
+import { orgFilter, orgStamp } from "../utils/orgScope.js";
 
 const isValidInteger = (value, min, max) =>
   Number.isInteger(value) && value >= min && value <= max;
 
-export const getLeavePolicy = async (_req, res) => {
+export const getLeavePolicy = async (req, res) => {
   try {
-    const policy = await LeavePolicy.findOne({ scope: "COMPANY" }).lean();
+    const policy = await LeavePolicy.findOne(orgFilter(req, { scope: "COMPANY" })).lean();
     return res.json({ success: true, data: policy });
   } catch {
     return res.status(500).json({ error: "Failed to fetch paid leave policy" });
@@ -43,7 +44,9 @@ export const saveLeavePolicy = async (req, res) => {
       return res.status(400).json({ error: "Invalid grant frequency" });
     }
 
-    const existingPolicy = await LeavePolicy.findOne({ scope: "COMPANY" });
+    const existingPolicy = await LeavePolicy.findOne(
+      orgFilter(req, { scope: "COMPANY" }),
+    );
     const values = {
       annualPaidDays,
       yearStartMonth,
@@ -63,8 +66,11 @@ export const saveLeavePolicy = async (req, res) => {
         scope: "COMPANY",
         ...values,
         activatedAt: new Date(),
+        ...orgStamp(req),
       });
-      const employees = await Employee.find({ isDeleted: false }).lean();
+      const employees = await Employee.find(
+        orgFilter(req, { isDeleted: false }),
+      ).lean();
       await recordOpeningBalances(policy, employees);
     }
 

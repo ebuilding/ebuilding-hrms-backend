@@ -15,6 +15,9 @@ import {
   LeaveStatus,
 } from "../constants/enums.js";
 import { getSubordinateIds } from "../utils/teamHierarchy.js";
+import OrganizationMember from "../models/OrganizationMember.js";
+import { orgFilter, orgStamp } from "../utils/orgScope.js";
+import { getResolvedPermissionsCached } from "../middleware/auth.js";
 
 const TZ = "Asia/Kolkata";
 
@@ -23,12 +26,12 @@ const TZ = "Asia/Kolkata";
 export const getEmployees = async (req, res) => {
   try {
     const { department } = req.query;
-    const where = {
+    const where = orgFilter(req, {
       $or: [
         { approvalStatus: ApprovalStatus.APPROVED },
         { approvalStatus: { $exists: false } },
       ],
-    };
+    });
     if (department) where.department = department;
 
     let employees = await Employee.find(where)
@@ -41,9 +44,11 @@ export const getEmployees = async (req, res) => {
     const todayStart = moment.tz(TZ).startOf("day").toDate();
     const todayEnd = moment.tz(TZ).endOf("day").toDate();
 
-    const attendances = await Attendance.find({
-      date: { $gte: todayStart, $lte: todayEnd },
-    }).lean();
+    const attendances = await Attendance.find(
+      orgFilter(req, {
+        date: { $gte: todayStart, $lte: todayEnd },
+      }),
+    ).lean();
 
     const result = employees.map((emp) => {
       const empAttendance = attendances.find(
@@ -72,18 +77,26 @@ export const getEmployeeById = async (req, res) => {
     const { id } = req.params;
 
     if (req.session?.role !== UserRole.ADMIN) {
-      const requester = await Employee.findOne({ userId: req.session?.userId }).lean();
-      if (!requester) {
-        return res.status(403).json({ error: "Access denied" });
-      }
-      const subordinateIds = await getSubordinateIds(requester._id);
-      const isSubordinate = subordinateIds.some((subId) => subId.toString() === id);
-      if (!isSubordinate && requester._id.toString() !== id) {
-        return res.status(403).json({ error: "You do not have access to view this employee profile" });
+      const resolved = await getResolvedPermissionsCached(req);
+      const canViewAll =
+        resolved.permission_source === "full_access" ||
+        Boolean(resolved.resolved_permissions?.EMPLOYEES?.view);
+      if (!canViewAll) {
+        const requester = await Employee.findOne(
+          orgFilter(req, { userId: req.session?.userId }),
+        ).lean();
+        if (!requester) {
+          return res.status(403).json({ error: "Access denied" });
+        }
+        const subordinateIds = await getSubordinateIds(requester._id);
+        const isSubordinate = subordinateIds.some((subId) => subId.toString() === id);
+        if (!isSubordinate && requester._id.toString() !== id) {
+          return res.status(403).json({ error: "You do not have access to view this employee profile" });
+        }
       }
     }
 
-    const employee = await Employee.findById(id)
+    const employee = await Employee.findOne(orgFilter(req, { _id: id }))
       .populate("userId", "email role")
       .populate("department", "name")
       .populate("reportingTo", "firstName lastName position")
@@ -173,6 +186,7 @@ export const createEmployee = async (req, res) => {
     });
 
     const employee = await Employee.create({
+      ...orgStamp(req),
       userId: user._id,
       firstName,
       lastName,
@@ -190,6 +204,17 @@ export const createEmployee = async (req, res) => {
       employmentStatus,
       attendanceExempt,
     });
+
+    if (req.organizationId && req.tenantId) {
+      await OrganizationMember.create({
+        userId: user._id,
+        tenantId: req.tenantId,
+        organizationId: req.organizationId,
+        role: role || UserRole.EMPLOYEE,
+        isDefault: true,
+        status: "ACTIVE",
+      });
+    }
 
     // Send welcome email with login credentials
     const frontendUrl = process.env.FRONTEND_URL || "http://localhost:5173";
