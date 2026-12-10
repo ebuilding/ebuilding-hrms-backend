@@ -15,6 +15,7 @@ import {
   LeaveStatus,
 } from "../constants/enums.js";
 import { getAttendanceShiftConfig } from "./shiftConfig.js";
+import { orgFilter } from "./orgScope.js";
 
 const TZ = "Asia/Kolkata";
 
@@ -39,7 +40,7 @@ export const formatMinutesToHHMM = (totalMinutes, showSign = false) => {
  *
  * @param {string} monthStr - Format "YYYY-MM" (e.g. "2026-05" or "2026-10")
  */
-export const calculateMonthlyReportData = async (monthStr) => {
+export const calculateMonthlyReportData = async (monthStr, req = null) => {
   if (!monthStr || !/^\d{4}-\d{2}$/.test(monthStr)) {
     throw new Error("Invalid month format. Expected YYYY-MM");
   }
@@ -66,43 +67,53 @@ export const calculateMonthlyReportData = async (monthStr) => {
     attendanceAggregates,
     shiftConfig,
   ] = await Promise.all([
-    Config.findOne({ key: "weekOffDays" }).lean(),
-    Holiday.find({
-      date: { $gte: startOfMonth.toDate(), $lte: endOfMonth.toDate() },
-    }).lean(),
-    CalendarOverride.find({
-      $or: [
-        { date: { $gte: startOfMonth.toDate(), $lte: endOfMonth.toDate() } },
-        { swapDate: { $gte: startOfMonth.toDate(), $lte: endOfMonth.toDate() } },
-      ],
-    }).lean(),
-    Employee.find({
-      isDeleted: false,
-      employmentStatus: { $ne: "INACTIVE" },
-      $or: [
-        { approvalStatus: ApprovalStatus.APPROVED },
-        { approvalStatus: { $exists: false } },
-        { approvalStatus: null },
-      ],
-    })
+    Config.findOne(orgFilter(req, { key: "weekOffDays" })).lean(),
+    Holiday.find(
+      orgFilter(req, {
+        date: { $gte: startOfMonth.toDate(), $lte: endOfMonth.toDate() },
+      }),
+    ).lean(),
+    CalendarOverride.find(
+      orgFilter(req, {
+        $or: [
+          { date: { $gte: startOfMonth.toDate(), $lte: endOfMonth.toDate() } },
+          { swapDate: { $gte: startOfMonth.toDate(), $lte: endOfMonth.toDate() } },
+        ],
+      }),
+    ).lean(),
+    Employee.find(
+      orgFilter(req, {
+        isDeleted: false,
+        employmentStatus: { $ne: "INACTIVE" },
+        $or: [
+          { approvalStatus: ApprovalStatus.APPROVED },
+          { approvalStatus: { $exists: false } },
+          { approvalStatus: null },
+        ],
+      }),
+    )
       .populate("department", "name")
       .sort({ firstName: 1, lastName: 1 })
       .lean(),
-    Attendance.find({
-      date: { $gte: startOfMonth.toDate(), $lte: endOfMonth.toDate() },
-    }).lean(),
-    LeaveApplication.find({
-      status: LeaveStatus.APPROVED,
-      startDate: { $lte: endOfMonth.toDate() },
-      endDate: { $gte: startOfMonth.toDate() },
-    }).lean(),
+    Attendance.find(
+      orgFilter(req, {
+        date: { $gte: startOfMonth.toDate(), $lte: endOfMonth.toDate() },
+      }),
+    ).lean(),
+    LeaveApplication.find(
+      orgFilter(req, {
+        status: LeaveStatus.APPROVED,
+        startDate: { $lte: endOfMonth.toDate() },
+        endDate: { $gte: startOfMonth.toDate() },
+      }),
+    ).lean(),
     LeaveApplication.aggregate([
       {
-        $match: {
+        $match: orgFilter(req, {
           status: LeaveStatus.APPROVED,
           startDate: { $lte: endOfMonth.toDate() },
           endDate: { $gte: startOfMonth.toDate() },
-        },
+        }),
       },
       {
         $project: {
@@ -159,9 +170,9 @@ export const calculateMonthlyReportData = async (monthStr) => {
     ]),
     Attendance.aggregate([
       {
-        $match: {
+        $match: orgFilter(req, {
           date: { $gte: startOfMonth.toDate(), $lte: endOfMonth.toDate() },
-        },
+        }),
       },
       {
         $group: {
@@ -187,7 +198,7 @@ export const calculateMonthlyReportData = async (monthStr) => {
         },
       },
     ]),
-    getAttendanceShiftConfig(),
+    getAttendanceShiftConfig(req),
   ]);
 
   const leaveAggMap = new Map(

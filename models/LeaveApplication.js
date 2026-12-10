@@ -2,6 +2,18 @@ import mongoose from "mongoose";
 
 const leaveApplicationSchema = new mongoose.Schema(
   {
+    tenantId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "Tenant",
+      default: null,
+      index: true,
+    },
+    organizationId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "Organization",
+      default: null,
+      index: true,
+    },
     employeeId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "Employee",
@@ -49,6 +61,9 @@ const leaveApplicationSchema = new mongoose.Schema(
   },
   { timestamps: true },
 );
+
+leaveApplicationSchema.index({ organizationId: 1, employeeId: 1, status: 1 });
+leaveApplicationSchema.index({ organizationId: 1, status: 1, startDate: 1, endDate: 1 });
 
 const LeaveApplication =
   mongoose.models.LeaveApplication ||

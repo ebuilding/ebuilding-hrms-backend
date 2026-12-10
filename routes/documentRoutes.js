@@ -1,5 +1,5 @@
 import express from "express";
-import { protect, protectAdmin } from "../middleware/auth.js";
+import { protect, requirePermission } from "../middleware/auth.js";
 import {
   createCompanyDocument,
   getCompanyDocuments,
@@ -16,11 +16,11 @@ const router = express.Router();
 router.use(protect);
 
 // Admin routes
-router.post("/company", protectAdmin, createCompanyDocument);
-router.get("/company", protectAdmin, getCompanyDocuments);
-router.post("/company/:id/distribute", protectAdmin, distributeDocument);
-router.get("/company/:id/signatures", protectAdmin, getDocumentSignatures);
-router.patch("/company/:id/status", protectAdmin, toggleDocumentStatus);
+router.post("/company", requirePermission("DOCUMENTS", "create"), createCompanyDocument);
+router.get("/company", requirePermission("DOCUMENTS", "list"), getCompanyDocuments);
+router.post("/company/:id/distribute", requirePermission("DOCUMENTS", "create"), distributeDocument);
+router.get("/company/:id/signatures", requirePermission("DOCUMENTS", "view"), getDocumentSignatures);
+router.patch("/company/:id/status", requirePermission("DOCUMENTS", "create"), toggleDocumentStatus);
 
 // Employee routes
 router.get("/my-documents", getMyDocuments);

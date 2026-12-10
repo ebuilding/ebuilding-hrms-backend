@@ -1,5 +1,5 @@
 import express from "express";
-import { protect, protectAdmin } from "../middleware/auth.js";
+import { protect, requirePermission } from "../middleware/auth.js";
 import {
   getCalendarOverrides,
   createCalendarOverride,
@@ -12,13 +12,13 @@ const router = express.Router();
 // GET /api/calendar-overrides?year=YYYY (Authenticated users)
 router.get("/", protect, getCalendarOverrides);
 
-// POST /api/calendar-overrides (Admin only)
-router.post("/", protect, protectAdmin, createCalendarOverride);
+// POST /api/calendar-overrides (Holidays manage)
+router.post("/", protect, requirePermission("HOLIDAYS", "create"), createCalendarOverride);
 
-// POST /api/calendar-overrides/sync-leaves (Admin only)
-router.post("/sync-leaves", protect, protectAdmin, syncCalendarOverridesWithLeavesController);
+// POST /api/calendar-overrides/sync-leaves
+router.post("/sync-leaves", protect, requirePermission("HOLIDAYS", "edit"), syncCalendarOverridesWithLeavesController);
 
-// DELETE /api/calendar-overrides/:id (Admin only)
-router.delete("/:id", protect, protectAdmin, deleteCalendarOverride);
+// DELETE /api/calendar-overrides/:id
+router.delete("/:id", protect, requirePermission("HOLIDAYS", "delete"), deleteCalendarOverride);
 
 export default router;

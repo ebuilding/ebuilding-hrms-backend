@@ -10,6 +10,7 @@ import {
 } from "../constants/enums.js";
 import { creditCompOffForAttendance } from "../utils/compOff.js";
 import { getAttendanceShiftConfig } from "../utils/shiftConfig.js";
+import { orgFilter } from "../utils/orgScope.js";
 
 const TZ = "Asia/Kolkata";
 
@@ -20,12 +21,12 @@ const TZ = "Asia/Kolkata";
  */
 export const getEligibleDays = async (req, res) => {
   try {
-    const employee = await Employee.findOne({ userId: req.session.userId });
+    const employee = await Employee.findOne(orgFilter(req, { userId: req.session.userId }));
     if (!employee) {
       return res.status(404).json({ error: "Employee not found" });
     }
 
-    const shiftConfig = await getAttendanceShiftConfig();
+    const shiftConfig = await getAttendanceShiftConfig(req);
     const minCompOffHours = Number(shiftConfig?.minHoursForFullDay) || 4;
     const fullDayShiftHours = Number(shiftConfig?.shiftHours) || 9;
 
@@ -187,8 +188,8 @@ export const getCompOffRequests = async (req, res) => {
     }
 
     if (session.role === UserRole.ADMIN) {
-      // Admin sees all employee requests
-      const requests = await CompOffRequest.find(query)
+      // Admin sees all employee requests in current org
+      const requests = await CompOffRequest.find(orgFilter(req, query))
         .populate({
           path: "employeeId",
           select: "firstName lastName email profile_img department position",
@@ -201,14 +202,14 @@ export const getCompOffRequests = async (req, res) => {
       return res.json({ success: true, data: requests });
     } else {
       // Employee sees only their own requests
-      const employee = await Employee.findOne({ userId: session.userId });
+      const employee = await Employee.findOne(orgFilter(req, { userId: session.userId }));
       if (!employee) {
         return res.status(404).json({ error: "Employee not found" });
       }
 
       query.employeeId = employee._id;
 
-      const requests = await CompOffRequest.find(query)
+      const requests = await CompOffRequest.find(orgFilter(req, query))
         .populate("reviewedBy", "email")
         .sort({ createdAt: -1 })
         .lean();

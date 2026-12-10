@@ -3,6 +3,8 @@ import { UserRole, ApprovalStatus } from "../constants/enums.js";
 
 const registrationInviteSchema = new mongoose.Schema(
   {
+    tenantId: { type: mongoose.Schema.Types.ObjectId, ref: "Tenant", default: null, index: true },
+    organizationId: { type: mongoose.Schema.Types.ObjectId, ref: "Organization", default: null, index: true },
     token: {
       type: String,
       required: true,

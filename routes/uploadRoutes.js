@@ -1,6 +1,6 @@
 import express from "express";
 import multer from "multer";
-import { protect, protectAdmin } from "../middleware/auth.js";
+import { protect, requirePermission } from "../middleware/auth.js";
 
 import { storage } from "../config/cloudinary.js";
 
@@ -15,7 +15,7 @@ const upload = multer({
 router.post(
   "/document",
   protect,
-  protectAdmin,
+  requirePermission("DOCUMENTS", "create"),
   upload.single("document"),
   (req, res) => {
     if (!req.file) {
@@ -48,7 +48,7 @@ router.post(
 );
 
 // DELETE /api/upload/document
-router.delete("/document", protect, protectAdmin, async (req, res) => {
+router.delete("/document", protect, requirePermission("DOCUMENTS", "delete"), async (req, res) => {
   try {
     const { url } = req.body;
     if (!url) {

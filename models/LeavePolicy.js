@@ -2,7 +2,9 @@ import mongoose from "mongoose";
 
 const leavePolicySchema = new mongoose.Schema(
   {
-    scope: { type: String, required: true, unique: true, default: "COMPANY" },
+    tenantId: { type: mongoose.Schema.Types.ObjectId, ref: "Tenant", default: null, index: true },
+    organizationId: { type: mongoose.Schema.Types.ObjectId, ref: "Organization", default: null, index: true },
+    scope: { type: String, required: true, default: "COMPANY" },
     annualPaidDays: { type: Number, required: true, min: 0 },
     yearStartMonth: { type: Number, required: true, min: 1, max: 12 },
     yearStartDay: { type: Number, required: true, min: 1, max: 31 },
@@ -18,6 +20,8 @@ const leavePolicySchema = new mongoose.Schema(
   },
   { timestamps: true },
 );
+
+leavePolicySchema.index({ organizationId: 1, scope: 1 }, { unique: true });
 
 const LeavePolicy =
   mongoose.models.LeavePolicy ||

@@ -26,6 +26,7 @@ import {
   generatePunchToken,
   verifyAndConsumePunchToken,
 } from "../utils/punchToken.js";
+import { orgFilter, orgStamp } from "../utils/orgScope.js";
 
 const TZ = "Asia/Kolkata";
 
@@ -103,9 +104,9 @@ export const clockInOut = async (req, res) => {
     let employee;
 
     if (isAdminOverride) {
-      employee = await Employee.findById(req.body.employeeId);
+      employee = await Employee.findOne(orgFilter(req, { _id: req.body.employeeId }));
     } else {
-      employee = await Employee.findOne({ userId: session.userId });
+      employee = await Employee.findOne(orgFilter(req, { userId: session.userId }));
     }
 
     if (!employee) return res.status(404).json({ error: "Employee not found" });
@@ -117,7 +118,7 @@ export const clockInOut = async (req, res) => {
     const now = moment.tz(TZ).toDate();
 
     // Check location if config is set
-    const locationConfig = await Config.findOne({ key: "companyLocation" });
+    const locationConfig = await Config.findOne(orgFilter(req, { key: "companyLocation" }));
     if (
       locationConfig &&
       locationConfig.value &&
@@ -226,6 +227,7 @@ export const clockInOut = async (req, res) => {
         checkIn: now,
         status: AttendanceStatus.PRESENT,
         ...(compoffLabel ? { compoffFor: compoffLabel } : {}),
+        ...orgStamp(req),
       });
 
       await sendCheckOutEvent(attendance);
@@ -267,11 +269,11 @@ export const getAttendance = async (req, res) => {
 
     let employee;
     if (employeeId && session.role === UserRole.ADMIN) {
-      employee = await Employee.findById(employeeId);
+      employee = await Employee.findOne(orgFilter(req, { _id: employeeId }));
     } else {
-      employee = await Employee.findOne({ userId: session.userId });
+      employee = await Employee.findOne(orgFilter(req, { userId: session.userId }));
       if (!employee && session.role === UserRole.ADMIN) {
-        employee = await Employee.findOne({ isDeleted: { $ne: true } });
+        employee = await Employee.findOne(orgFilter(req, { isDeleted: { $ne: true } }));
       }
     }
 
@@ -376,16 +378,20 @@ export const getAttendance = async (req, res) => {
         employeeId: employee._id,
         date: { $gte: todayStart, $lte: todayEnd },
       }).lean(),
-      Holiday.find({
-        date: { $gte: startOfMonth, $lte: endOfMonth },
-      }).lean(),
-      CalendarOverride.find({
-        $or: [
-          { date: { $gte: startOfMonth, $lte: endOfMonth } },
-          { swapDate: { $gte: startOfMonth, $lte: endOfMonth } },
-        ],
-      }).lean(),
-      Config.findOne({ key: "weekOffDays" }).lean(),
+      Holiday.find(
+        orgFilter(req, {
+          date: { $gte: startOfMonth, $lte: endOfMonth },
+        }),
+      ).lean(),
+      CalendarOverride.find(
+        orgFilter(req, {
+          $or: [
+            { date: { $gte: startOfMonth, $lte: endOfMonth } },
+            { swapDate: { $gte: startOfMonth, $lte: endOfMonth } },
+          ],
+        }),
+      ).lean(),
+      Config.findOne(orgFilter(req, { key: "weekOffDays" })).lean(),
       LeaveApplication.find({
         employeeId: employee._id,
         status: LeaveStatus.APPROVED,
@@ -719,7 +725,7 @@ export const getAttendanceStats = async (req, res) => {
   try {
     const session = req.session;
     const { range = "week" } = req.query;
-    const employee = await Employee.findOne({ userId: session.userId });
+    const employee = await Employee.findOne(orgFilter(req, { userId: session.userId }));
     if (!employee) return res.status(404).json({ error: "Employee not found" });
 
     const now = moment.tz(TZ);
@@ -776,7 +782,7 @@ export const getAttendanceStats = async (req, res) => {
 export const getTodayAttendance = async (req, res) => {
   try {
     const session = req.session;
-    const employee = await Employee.findOne({ userId: session.userId });
+    const employee = await Employee.findOne(orgFilter(req, { userId: session.userId }));
     if (!employee) return res.status(404).json({ error: "Employee not found" });
 
     const todayStart = moment.tz(TZ).startOf("day").toDate();
@@ -800,7 +806,7 @@ import { calculateMonthlyReportData } from "../utils/attendanceReport.js";
 export const getMonthlyReportData = async (req, res) => {
   try {
     const month = req.query.month || moment().tz(TZ).format("YYYY-MM");
-    const reportData = await calculateMonthlyReportData(month);
+    const reportData = await calculateMonthlyReportData(month, req);
     res.json({ success: true, ...reportData });
   } catch (error) {
     console.error("Report Data Error:", error);
@@ -817,7 +823,7 @@ export const exportMonthlyAttendance = async (req, res) => {
       return res.status(400).json({ error: "Month is required" });
     }
 
-    const reportData = await calculateMonthlyReportData(month);
+    const reportData = await calculateMonthlyReportData(month, req);
     const { summary, detailed, monthName } = reportData;
 
     const workbook = new ExcelJS.Workbook();

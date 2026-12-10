@@ -20,6 +20,10 @@ import inviteRouter from "./routes/inviteRoutes.js";
 import compOffRouter from "./routes/compOffRoutes.js";
 import calendarOverrideRouter from "./routes/calendarOverrideRoutes.js";
 import teamRouter from "./routes/teamRoutes.js";
+import superAdminRouter from "./routes/superAdminRoutes.js";
+import organizationRouter from "./routes/organizationRoutes.js";
+import inquiryRouter from "./routes/inquiryRoutes.js";
+import roleRouter from "./routes/roleRoutes.js";
 
 import { serve } from "inngest/express";
 import { inngest, functions } from "./inngest/index.js";
@@ -56,6 +60,10 @@ app.use("/api/documents", documentRouter);
 app.use("/api/compoff", compOffRouter);
 app.use("/api/calendar-overrides", calendarOverrideRouter);
 app.use("/api/team", teamRouter);
+app.use("/api/super-admin", superAdminRouter);
+app.use("/api/organizations", organizationRouter);
+app.use("/api/roles", roleRouter);
+app.use("/api/inquiries", inquiryRouter);
 
 app.use("/api/inngest", serve({ client: inngest, functions }));
 

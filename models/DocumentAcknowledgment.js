@@ -2,6 +2,8 @@ import mongoose from "mongoose";
 
 const documentAcknowledgmentSchema = new mongoose.Schema(
   {
+    tenantId: { type: mongoose.Schema.Types.ObjectId, ref: "Tenant", default: null, index: true },
+    organizationId: { type: mongoose.Schema.Types.ObjectId, ref: "Organization", default: null, index: true },
     documentId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "CompanyDocument",

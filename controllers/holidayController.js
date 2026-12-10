@@ -1,4 +1,5 @@
 import Holiday from "../models/Holiday.js";
+import { orgFilter, orgStamp } from "../utils/orgScope.js";
 
 const normalizeDate = (value) => {
   const date = new Date(value);
@@ -16,7 +17,7 @@ export const getHolidays = async (req, res) => {
     } else {
       query.date = { $gte: new Date() };
     }
-    const holidays = await Holiday.find(query).sort({
+    const holidays = await Holiday.find(orgFilter(req, query)).sort({
       date: 1,
     });
     res.json({ success: true, data: holidays });
@@ -33,6 +34,7 @@ export const addHoliday = async (req, res) => {
       date: normalizeDate(date),
       name,
       year,
+      ...orgStamp(req),
     });
     res.json({ success: true, data: holiday });
   } catch (error) {
@@ -48,7 +50,11 @@ export const updateHoliday = async (req, res) => {
     if (updates.date) {
       updates.date = normalizeDate(updates.date);
     }
-    const holiday = await Holiday.findByIdAndUpdate(id, updates, { new: true });
+    const holiday = await Holiday.findOneAndUpdate(
+      orgFilter(req, { _id: id }),
+      updates,
+      { new: true }
+    );
     res.json({ success: true, data: holiday });
   } catch (error) {
     res.status(500).json({ error: "Failed to update holiday" });
@@ -59,7 +65,7 @@ export const updateHoliday = async (req, res) => {
 export const deleteHoliday = async (req, res) => {
   try {
     const { id } = req.params;
-    await Holiday.findByIdAndDelete(id);
+    await Holiday.findOneAndDelete(orgFilter(req, { _id: id }));
     res.json({ success: true });
   } catch (error) {
     res.status(500).json({ error: "Failed to delete holiday" });

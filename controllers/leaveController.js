@@ -18,6 +18,8 @@ import {
 } from "../utils/paidLeave.js";
 import { LeaveType, LeaveStatus, DayType, AttendanceStatus, UserRole } from "../constants/enums.js";
 import { getSubordinateIds } from "../utils/teamHierarchy.js";
+import { orgFilter, orgStamp } from "../utils/orgScope.js";
+import { getResolvedPermissionsCached } from "../middleware/auth.js";
 
 const TZ = "Asia/Kolkata";
 
@@ -93,6 +95,8 @@ const syncLeaveWithAttendance = async (leave, adminEmail) => {
         checkIn: null,
         checkOut: null,
         workingHours: null,
+        tenantId: leave.tenantId || null,
+        organizationId: leave.organizationId || null,
         isDirectAdminLeave,
         updatedBy: isDirectAdminLeave ? (leave.addedBy || adminEmail || "System") : null,
         adminUpdatedAt: isDirectAdminLeave ? (leave.adminUpdatedAt || new Date()) : null,
@@ -120,7 +124,7 @@ const revertLeaveAttendance = async (leave) => {
 export const createLeave = async (req, res) => {
   try {
     const session = req.session;
-    const employee = await Employee.findOne({ userId: session.userId });
+    const employee = await Employee.findOne(orgFilter(req, { userId: session.userId }));
     if (!employee) return res.status(404).json({ error: "Employee not found" });
     if (employee.isDeleted || employee.employmentStatus === "INACTIVE") {
       return res.status(403).json({
@@ -183,6 +187,7 @@ export const createLeave = async (req, res) => {
       chargedDays,
       reason,
       status: LeaveStatus.PENDING,
+      ...orgStamp(req),
     });
 
     if (type === LeaveType.PAID) {
@@ -215,13 +220,17 @@ export const createLeave = async (req, res) => {
 export const getLeaves = async (req, res) => {
   try {
     const session = req.session;
-    const isAdmin = session.role === UserRole.ADMIN;
-    const policy = await LeavePolicy.findOne({ scope: "COMPANY" }).lean();
+    const resolved = await getResolvedPermissionsCached(req);
+    const isAdmin =
+      session.role === UserRole.ADMIN ||
+      resolved.permission_source === "full_access" ||
+      Boolean(resolved.resolved_permissions?.LEAVE?.approve || resolved.resolved_permissions?.LEAVE?.edit);
+    const policy = await LeavePolicy.findOne(orgFilter(req, { scope: "COMPANY" })).lean();
     const hasPaidPolicy = Boolean(policy);
 
     if (isAdmin) {
       const { status, year, month } = req.query;
-      const where = status ? { status } : {};
+      const where = orgFilter(req, status ? { status } : {});
       if (month && /^\d{4}-\d{2}$/.test(month)) {
         const startOfMonth = moment.tz(`${month}-01`, TZ).startOf("month").toDate();
         const endOfMonth = moment.tz(`${month}-01`, TZ).endOf("month").toDate();
@@ -253,15 +262,15 @@ export const getLeaves = async (req, res) => {
       });
       return res.json({ data, hasPaidPolicy });
     } else {
-      let employee = await Employee.findOne({
-        userId: session.userId,
-      }).lean();
+      let employee = await Employee.findOne(
+        orgFilter(req, { userId: session.userId }),
+      ).lean();
       if (!employee) return res.status(404).json({ error: "Not found" });
 
       // Process any pending grants dynamically before sending to UI
       await processPaidLeaveGrants(employee._id);
       // Re-fetch the employee with updated balances, projecting only needed fields
-      employee = await Employee.findOne({ userId: session.userId })
+      employee = await Employee.findOne(orgFilter(req, { userId: session.userId }))
         .select("firstName lastName leaveBalance isDeleted")
         .lean();
 
@@ -954,7 +963,7 @@ export const adminCreateLeave = async (req, res) => {
       return res.status(400).json({ error: "Missing required fields" });
     }
 
-    const employee = await Employee.findById(employeeId);
+    const employee = await Employee.findOne(orgFilter(req, { _id: employeeId }));
     if (!employee) return res.status(404).json({ error: "Employee not found" });
     if (employee.isDeleted || employee.employmentStatus === "INACTIVE") {
       return res.status(403).json({ error: "Employee account is deactivated" });
@@ -1004,6 +1013,7 @@ export const adminCreateLeave = async (req, res) => {
       status: LeaveStatus.APPROVED,
       addedBy: req.session.email,
       adminUpdatedAt: new Date(),
+      ...orgStamp(req),
     });
 
     if (type === LeaveType.PAID) {
@@ -1083,13 +1093,13 @@ export const getLeaveCalendar = async (req, res) => {
     const monthStart = baseDate.clone().startOf("month").startOf("day").toDate();
     const monthEnd = baseDate.clone().endOf("month").endOf("day").toDate();
 
-    const query = {
+    const query = orgFilter(req, {
       startDate: { $lte: monthEnd },
       endDate: { $gte: monthStart },
-    };
+    });
 
     if (!isAdmin) {
-      const employee = await Employee.findOne({ userId: session.userId });
+      const employee = await Employee.findOne(orgFilter(req, { userId: session.userId }));
       if (!employee) return res.status(404).json({ error: "Employee not found" });
       if (req.query.teamOnly === "true") {
         const subordinateIds = await getSubordinateIds(employee._id);
@@ -1108,17 +1118,21 @@ export const getLeaveCalendar = async (req, res) => {
         })
         .sort({ startDate: 1 })
         .lean(),
-      Holiday.find({
-        date: { $gte: monthStart, $lte: monthEnd },
-      })
+      Holiday.find(
+        orgFilter(req, {
+          date: { $gte: monthStart, $lte: monthEnd },
+        }),
+      )
         .sort({ date: 1 })
         .lean(),
-      CalendarOverride.find({
-        $or: [
-          { date: { $gte: monthStart, $lte: monthEnd } },
-          { swapDate: { $gte: monthStart, $lte: monthEnd } },
-        ],
-      })
+      CalendarOverride.find(
+        orgFilter(req, {
+          $or: [
+            { date: { $gte: monthStart, $lte: monthEnd } },
+            { swapDate: { $gte: monthStart, $lte: monthEnd } },
+          ],
+        }),
+      )
         .sort({ date: 1 })
         .lean(),
     ]);

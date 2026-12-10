@@ -1,4 +1,5 @@
 import express from "express";
+import { protect, requirePermission } from "../middleware/auth.js";
 import {
   getHolidays,
   addHoliday,
@@ -8,16 +9,18 @@ import {
 
 const router = express.Router();
 
+router.use(protect);
+
 // GET /api/holidays?year=2024
 router.get("/", getHolidays);
 
 // POST /api/holidays
-router.post("/", addHoliday);
+router.post("/", requirePermission("HOLIDAYS", "create"), addHoliday);
 
 // PUT /api/holidays/:id
-router.put("/:id", updateHoliday);
+router.put("/:id", requirePermission("HOLIDAYS", "edit"), updateHoliday);
 
 // DELETE /api/holidays/:id
-router.delete("/:id", deleteHoliday);
+router.delete("/:id", requirePermission("HOLIDAYS", "delete"), deleteHoliday);
 
 export default router;

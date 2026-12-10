@@ -20,6 +20,7 @@ import {
   calculateLateArrival,
   calculateMonthWorkingDaysAndTarget,
 } from "../utils/shiftConfig.js";
+import { orgFilter } from "../utils/orgScope.js";
 
 const TZ = "Asia/Kolkata";
 
@@ -47,21 +48,21 @@ export const getDashboard = async (req, res) => {
         missingPunchOuts,
         allInvites,
       ] = await Promise.all([
-        Employee.find({ isDeleted: { $ne: true }, employmentStatus: { $ne: "INACTIVE" } })
+        Employee.find(orgFilter(req, { isDeleted: { $ne: true }, employmentStatus: { $ne: "INACTIVE" } }))
           .populate("department", "name")
           .select("firstName lastName position department profile_img email attendanceExempt")
           .lean(),
-        LeaveApplication.find({
+        LeaveApplication.find(orgFilter(req, {
           status: LeaveStatus.APPROVED,
           startDate: { $lte: todayEnd },
           endDate: { $gte: todayStart },
-        }).lean(),
-        LeaveApplication.countDocuments({ status: LeaveStatus.PENDING }),
-        LeaveApplication.countDocuments({ status: LeaveStatus.REVOKE_REQUESTED }),
-        Department.countDocuments(),
+        })).lean(),
+        LeaveApplication.countDocuments(orgFilter(req, { status: LeaveStatus.PENDING })),
+        LeaveApplication.countDocuments(orgFilter(req, { status: LeaveStatus.REVOKE_REQUESTED })),
+        Department.countDocuments(orgFilter(req)),
         // Department Distribution
         Employee.aggregate([
-          { $match: { isDeleted: { $ne: true }, employmentStatus: { $ne: "INACTIVE" } } },
+          { $match: orgFilter(req, { isDeleted: { $ne: true }, employmentStatus: { $ne: "INACTIVE" } }) },
           { $group: { _id: "$department", count: { $sum: 1 } } },
           {
             $lookup: {
@@ -82,29 +83,33 @@ export const getDashboard = async (req, res) => {
         // Leave Type Stats (Approved/Pending in last 30 days)
         LeaveApplication.aggregate([
           {
-            $match: {
+            $match: orgFilter(req, {
               createdAt: {
                 $gte: moment.tz(TZ).subtract(30, "days").toDate(),
               },
-            },
+            }),
           },
           { $group: { _id: "$type", count: { $sum: 1 } } },
         ]),
         // Recent Leave Applications & Revocation Requests
-        LeaveApplication.find({
-          status: { $in: [LeaveStatus.PENDING, LeaveStatus.REVOKE_REQUESTED] },
-        })
+        LeaveApplication.find(
+          orgFilter(req, {
+            status: { $in: [LeaveStatus.PENDING, LeaveStatus.REVOKE_REQUESTED] },
+          }),
+        )
           .populate("employeeId", "firstName lastName")
           .sort({ updatedAt: -1, createdAt: -1 })
           .limit(8)
           .lean(),
         // Celebrations (Birthdays & Anniversaries)
-        getCelebrationsData(30),
+        getCelebrationsData(30, req),
         // Today's attendance records with punch-in (sorted by earliest check-in first)
-        Attendance.find({
-          date: { $gte: todayStart, $lte: todayEnd },
-          checkIn: { $ne: null },
-        })
+        Attendance.find(
+          orgFilter(req, {
+            date: { $gte: todayStart, $lte: todayEnd },
+            checkIn: { $ne: null },
+          }),
+        )
           .sort({ checkIn: 1 })
           .populate({
             path: "employeeId",
@@ -113,11 +118,13 @@ export const getDashboard = async (req, res) => {
           })
           .lean(),
         // Missing punch-outs or auto punch-outs from previous 30 days
-        Attendance.find({
-          date: { $lt: todayStart, $gte: thirtyDaysAgo },
-          checkIn: { $ne: null },
-          $or: [{ checkOut: null }, { updatedBy: "System" }],
-        })
+        Attendance.find(
+          orgFilter(req, {
+            date: { $lt: todayStart, $gte: thirtyDaysAgo },
+            checkIn: { $ne: null },
+            $or: [{ checkOut: null }, { updatedBy: "System" }],
+          }),
+        )
           .populate({
             path: "employeeId",
             select: "firstName lastName position profile_img department",
@@ -127,7 +134,7 @@ export const getDashboard = async (req, res) => {
           .limit(8)
           .lean(),
         // Registration invites & candidate submissions
-        RegistrationInvite.find()
+        RegistrationInvite.find(orgFilter(req))
           .populate("department", "name")
           .sort({ createdAt: -1 })
           .limit(10)
@@ -148,7 +155,7 @@ export const getDashboard = async (req, res) => {
       );
 
       // Fetch dynamic shift config (shift start + grace period)
-      const shiftConfig = await getAttendanceShiftConfig();
+      const shiftConfig = await getAttendanceShiftConfig(req);
 
       // List of employees who punched in today
       const punchedInList = todayAttendanceRecords
@@ -251,10 +258,12 @@ export const getDashboard = async (req, res) => {
         last7Days.map(async (mDate) => {
           const dateStart = mDate.toDate();
           const dateEnd = mDate.clone().endOf("day").toDate();
-          const count = await Attendance.countDocuments({
-            date: { $gte: dateStart, $lte: dateEnd },
-            status: { $in: [AttendanceStatus.PRESENT, AttendanceStatus.HALF_DAY] },
-          });
+          const count = await Attendance.countDocuments(
+            orgFilter(req, {
+              date: { $gte: dateStart, $lte: dateEnd },
+              status: { $in: [AttendanceStatus.PRESENT, AttendanceStatus.HALF_DAY] },
+            }),
+          );
           return {
             date: mDate.format("MMM DD"),
             count,
@@ -403,9 +412,9 @@ export const getDashboard = async (req, res) => {
         },
       });
     } else {
-      let employee = await Employee.findOne({
-        userId: session.userId,
-      })
+      let employee = await Employee.findOne(
+        orgFilter(req, { userId: session.userId }),
+      )
         .populate("department", "name")
         .lean();
       if (!employee)
@@ -413,7 +422,7 @@ export const getDashboard = async (req, res) => {
 
       // Process any pending grants dynamically before sending to UI
       await processPaidLeaveGrants(employee._id);
-      employee = await Employee.findOne({ userId: session.userId })
+      employee = await Employee.findOne(orgFilter(req, { userId: session.userId }))
         .populate("department", "name")
         .select("-bankDetails -personalInfo -documents")
         .lean();
@@ -427,7 +436,7 @@ export const getDashboard = async (req, res) => {
       const todayEnd = moment.tz(TZ).endOf("day").toDate();
 
       // Fetch shift configuration and calculate monthly target hours
-      const shiftConfig = await getAttendanceShiftConfig();
+      const shiftConfig = await getAttendanceShiftConfig(req);
       const customDailyHours =
         employee.customShiftEnabled && employee.shiftHours && employee.shiftHours > 0
           ? employee.shiftHours

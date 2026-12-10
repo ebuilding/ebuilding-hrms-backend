@@ -14,6 +14,7 @@ import {
   EmploymentStatus,
   UserRole,
 } from "../constants/enums.js";
+import { orgFilter, orgStamp } from "../utils/orgScope.js";
 
 // Create a new Registration Invite link
 // POST /api/invites
@@ -40,6 +41,7 @@ export const createInvite = async (req, res) => {
       expiresAt,
       maxUses: maxUses ? Number(maxUses) : null,
       isActive: true,
+      ...orgStamp(req),
     });
 
     const frontendUrl = (process.env.FRONTEND_URL || "http://localhost:5173").replace(/\/+$/, "");
@@ -62,7 +64,7 @@ export const createInvite = async (req, res) => {
 // GET /api/invites
 export const getInvites = async (req, res) => {
   try {
-    const invites = await RegistrationInvite.find()
+    const invites = await RegistrationInvite.find(orgFilter(req))
       .populate("createdBy", "email role")
       .populate("department", "name")
       .populate({

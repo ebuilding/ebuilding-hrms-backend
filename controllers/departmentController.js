@@ -1,23 +1,38 @@
 import Department from "../models/Department.js";
 import Employee from "../models/Employee.js";
+import { orgFilter, orgStamp } from "../utils/orgScope.js";
 
-// Get all departments
+// Get all departments using MongoDB aggregation
 export const getDepartments = async (req, res) => {
   try {
-    const departments = await Department.find().sort({ name: 1 });
+    const departments = await Department.aggregate([
+      { $match: orgFilter(req) },
+      { $sort: { name: 1 } },
+      {
+        $lookup: {
+          from: "employees",
+          let: { deptId: "$_id" },
+          pipeline: [
+            {
+              $match: {
+                $expr: { $eq: ["$department", "$$deptId"] },
+                isDeleted: { $ne: true },
+              },
+            },
+            { $count: "count" },
+          ],
+          as: "empMeta",
+        },
+      },
+      {
+        $addFields: {
+          employeeCount: { $ifNull: [{ $arrayElemAt: ["$empMeta.count", 0] }, 0] },
+        },
+      },
+      { $project: { empMeta: 0 } },
+    ]);
 
-    // Dynamically calculate employee count for each department
-    const departmentsWithCounts = await Promise.all(
-      departments.map(async (dept) => {
-        const count = await Employee.countDocuments({
-          department: dept._id,
-          isDeleted: { $ne: true },
-        });
-        return { ...dept.toObject(), employeeCount: count };
-      }),
-    );
-
-    res.json({ data: departmentsWithCounts });
+    res.json({ data: departments });
   } catch (error) {
     res.status(500).json({ error: error.message });
   }
@@ -26,7 +41,10 @@ export const getDepartments = async (req, res) => {
 // Get departments for public registration (no auth required)
 export const getPublicDepartments = async (req, res) => {
   try {
-    const departments = await Department.find().select("_id name").sort({ name: 1 });
+    const match = req.query.organizationId
+      ? { organizationId: req.query.organizationId }
+      : {};
+    const departments = await Department.find(match).select("_id name").sort({ name: 1 }).lean();
     res.json({ data: departments });
   } catch (error) {
     res.status(500).json({ error: error.message });
@@ -40,12 +58,16 @@ export const createDepartment = async (req, res) => {
     if (!name)
       return res.status(400).json({ error: "Department name is required" });
 
-    const existing = await Department.findOne({ name });
+    const existing = await Department.findOne(orgFilter(req, { name }));
     if (existing)
       return res.status(400).json({ error: "Department already exists" });
 
-    const department = await Department.create({ name, description });
-    res.status(201).json({ data: department });
+    const dept = await Department.create({
+      ...orgStamp(req),
+      name,
+      description,
+    });
+    return res.status(201).json({ success: true, data: dept });
   } catch (error) {
     res.status(500).json({ error: error.message });
   }

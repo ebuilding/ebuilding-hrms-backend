@@ -5,6 +5,7 @@ import CalendarOverride from "../models/CalendarOverride.js";
 import { isWeekOffDate } from "./weekOff.js";
 import { resolveMonthSchedule } from "./calendarSchedule.js";
 import { DayType, AttendanceStatus } from "../constants/enums.js";
+import { orgFilter } from "./orgScope.js";
 
 const TZ = "Asia/Kolkata";
 
@@ -19,9 +20,11 @@ export const DEFAULT_SHIFT_CONFIG = {
 /**
  * Fetches attendance and shift configuration from database, falling back to default 10:00 AM - 07:00 PM
  */
-export const getAttendanceShiftConfig = async () => {
+export const getAttendanceShiftConfig = async (req = null) => {
   try {
-    const config = await Config.findOne({ key: "attendanceShiftConfig" }).lean();
+    const config = await Config.findOne(
+      orgFilter(req, { key: "attendanceShiftConfig" }),
+    ).lean();
     if (!config || !config.value) {
       return { ...DEFAULT_SHIFT_CONFIG };
     }

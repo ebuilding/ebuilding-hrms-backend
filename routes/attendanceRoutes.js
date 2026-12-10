@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { protect, protectAdmin } from "../middleware/auth.js";
+import { protect, requirePermission } from "../middleware/auth.js";
 import {
   clockInOut,
   getPunchToken,
@@ -21,31 +21,31 @@ attendanceRouter.post("/history", protect, getAttendance);
 attendanceRouter.get(
   "/admin/:employeeId/today",
   protect,
-  protectAdmin,
+  requirePermission("ATTENDANCE", "view"),
   getAdminTodayAttendance,
 );
 attendanceRouter.get(
   "/admin/report",
   protect,
-  protectAdmin,
+  requirePermission("REPORTS", "view"),
   getMonthlyReportData,
 );
 attendanceRouter.post(
   "/admin/export",
   protect,
-  protectAdmin,
+  requirePermission("REPORTS", "export"),
   exportMonthlyAttendance,
 );
 attendanceRouter.post(
   "/admin/:employeeId",
   protect,
-  protectAdmin,
+  requirePermission("ATTENDANCE", "edit"),
   adminClockInOut,
 );
 attendanceRouter.delete(
   "/admin/:employeeId",
   protect,
-  protectAdmin,
+  requirePermission("ATTENDANCE", "edit"),
   deleteAdminAttendance,
 );
 
