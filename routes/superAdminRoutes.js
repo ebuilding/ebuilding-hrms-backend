@@ -11,6 +11,7 @@ import {
   updateTenant,
   getTenantDetails,
   getOrganizations,
+  getOrganizationByIdAdmin,
   createOrganizationForTenant,
   updateOrganizationByAdmin,
   updateOrganizationStatus,
@@ -37,6 +38,7 @@ router.get("/tenants/:id/details", requirePermission("TENANTS", "view"), getTena
 router.post("/tenants", requirePermission("TENANTS", "create"), createTenant);
 router.patch("/tenants/:id", requirePermission("TENANTS", "edit"), updateTenant);
 router.get("/organizations", requirePermission("ORGANIZATIONS", "list"), getOrganizations);
+router.get("/organizations/:id", requirePermission("ORGANIZATIONS", "view"), getOrganizationByIdAdmin);
 router.post("/organizations", requirePermission("ORGANIZATIONS", "create"), createOrganizationForTenant);
 router.patch("/organizations/:id", requirePermission("ORGANIZATIONS", "edit"), updateOrganizationByAdmin);
 router.patch("/organizations/:id/status", requirePermission("ORGANIZATIONS", "edit"), updateOrganizationStatus);

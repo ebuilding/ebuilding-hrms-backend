@@ -10,7 +10,12 @@ import {
 } from "../constants/enums.js";
 import { creditCompOffForAttendance } from "../utils/compOff.js";
 import { getAttendanceShiftConfig } from "../utils/shiftConfig.js";
-import { orgFilter } from "../utils/orgScope.js";
+import { orgFilter, orgStamp } from "../utils/orgScope.js";
+import {
+  dispatchNotifications,
+  getOrgAdminAndOwnerUserIds,
+  getManagerChainUserIds,
+} from "../utils/notify.js";
 
 const TZ = "Asia/Kolkata";
 
@@ -160,6 +165,23 @@ export const requestCompOff = async (req, res) => {
       compoffFor: attendance.compoffFor || CompOffType.WEEK_OFF,
       reason: reason.trim(),
       status: CompOffRequestStatus.PENDING,
+      ...orgStamp(req),
+    });
+
+    const [adminIds, leadIds] = await Promise.all([
+      getOrgAdminAndOwnerUserIds(req.organizationId, req.tenantId || req.session?.tenantId),
+      getManagerChainUserIds(req.organizationId, employee._id),
+    ]);
+    const empName = `${employee.firstName || ""} ${employee.lastName || ""}`.trim() || "Employee";
+    dispatchNotifications({
+      recipientUserIds: [...adminIds, ...leadIds],
+      actorId: req.session?.userId,
+      tenantId: req.tenantId || req.session?.tenantId || null,
+      organizationId: req.organizationId,
+      type: "COMPOFF_REQUESTED",
+      title: "New Comp-Off Request",
+      message: `${empName} requested ${creditedDays} day comp-off credit.`,
+      link: `/leave?tab=COMP_OFF`,
     });
 
     return res.status(201).json({
@@ -250,6 +272,20 @@ export const approveCompOffRequest = async (req, res) => {
     request.rejectionReason = null;
     await request.save();
 
+    const emp = await Employee.findById(request.employeeId).select("userId").lean();
+    if (emp?.userId) {
+      dispatchNotifications({
+        recipientUserIds: [emp.userId],
+        actorId: req.session?.userId,
+        tenantId: request.tenantId || req.tenantId || null,
+        organizationId: request.organizationId || req.organizationId,
+        type: "COMPOFF_APPROVED",
+        title: "Comp-Off Approved",
+        message: `Your comp-off request (+${request.creditedDays} day) was approved.`,
+        link: `/leave?tab=COMP_OFF`,
+      });
+    }
+
     return res.json({
       success: true,
       message: `Comp-off request approved. +${request.creditedDays} day credited to employee balance.`,
@@ -290,6 +326,20 @@ export const rejectCompOffRequest = async (req, res) => {
     request.reviewedBy = req.session.userId;
     request.reviewedAt = new Date();
     await request.save();
+
+    const emp = await Employee.findById(request.employeeId).select("userId").lean();
+    if (emp?.userId) {
+      dispatchNotifications({
+        recipientUserIds: [emp.userId],
+        actorId: req.session?.userId,
+        tenantId: request.tenantId || req.tenantId || null,
+        organizationId: request.organizationId || req.organizationId,
+        type: "COMPOFF_REJECTED",
+        title: "Comp-Off Rejected",
+        message: `Your comp-off request was rejected: "${rejectionReason.trim()}"`,
+        link: `/leave?tab=COMP_OFF`,
+      });
+    }
 
     return res.json({
       success: true,

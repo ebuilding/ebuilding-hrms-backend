@@ -105,6 +105,8 @@ const markYesterdayAbsent = async (todayStart, activeEmployees, logDetails) => {
     try {
       if (!existingYesterday) {
         await Attendance.create({
+          tenantId: employee.tenantId || null,
+          organizationId: employee.organizationId || null,
           employeeId: employee._id,
           date: yesterdayStart,
           status: "LEAVE",
@@ -185,6 +187,8 @@ const createTodayPlaceholders = async (
     try {
       if (!existingToday) {
         await Attendance.create({
+          tenantId: employee.tenantId || null,
+          organizationId: employee.organizationId || null,
           employeeId: employee._id,
           date: todayStart,
           status,

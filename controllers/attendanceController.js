@@ -230,7 +230,7 @@ export const clockInOut = async (req, res) => {
         ...orgStamp(req),
       });
 
-      await sendCheckOutEvent(attendance);
+      sendCheckOutEvent(attendance).catch(() => {});
 
       return res.json({ success: true, type: "CHECK_IN", data: attendance });
     } else if (
@@ -241,16 +241,18 @@ export const clockInOut = async (req, res) => {
       existing.checkIn = now;
       existing.status = AttendanceStatus.PRESENT;
       existing.compoffFor = compoffLabel;
+      if (!existing.organizationId) Object.assign(existing, orgStamp(req));
       await existing.save();
 
-      await sendCheckOutEvent(existing);
+      sendCheckOutEvent(existing).catch(() => {});
       return res.json({ success: true, type: "CHECK_IN", data: existing });
     } else if (!existing.checkIn) {
       existing.checkIn = now;
       existing.status = AttendanceStatus.PRESENT;
+      if (!existing.organizationId) Object.assign(existing, orgStamp(req));
       await existing.save();
 
-      await sendCheckOutEvent(existing);
+      sendCheckOutEvent(existing).catch(() => {});
       return res.json({ success: true, type: "CHECK_IN", data: existing });
     } else {
       return res.status(400).json({ error: "Already checked out for today" });
