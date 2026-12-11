@@ -20,6 +20,11 @@ import { LeaveType, LeaveStatus, DayType, AttendanceStatus, UserRole } from "../
 import { getSubordinateIds } from "../utils/teamHierarchy.js";
 import { orgFilter, orgStamp } from "../utils/orgScope.js";
 import { getResolvedPermissionsCached } from "../middleware/auth.js";
+import {
+  dispatchNotifications,
+  getOrgAdminAndOwnerUserIds,
+  getManagerChainUserIds,
+} from "../utils/notify.js";
 
 const TZ = "Asia/Kolkata";
 
@@ -208,6 +213,25 @@ export const createLeave = async (req, res) => {
       console.error("Failed to enqueue leave reminder:", error);
     }
 
+    // In-app notifications to Org Admins/Owner + Reporting Leads
+    const [adminIds, leadIds] = await Promise.all([
+      getOrgAdminAndOwnerUserIds(req.organizationId, req.tenantId || req.session?.tenantId),
+      getManagerChainUserIds(req.organizationId, employee._id),
+    ]);
+    const empName = `${employee.firstName || ""} ${employee.lastName || ""}`.trim() || "Employee";
+    const startLabel = moment(leave.startDate).tz(TZ).format("DD MMM");
+    const endLabel = moment(leave.endDate).tz(TZ).format("DD MMM");
+    dispatchNotifications({
+      recipientUserIds: [...adminIds, ...leadIds],
+      actorId: req.session?.userId,
+      tenantId: req.tenantId || req.session?.tenantId || null,
+      organizationId: req.organizationId,
+      type: "LEAVE_APPLIED",
+      title: "New Leave Application",
+      message: `${empName} applied for ${leave.type} leave (${startLabel} – ${endLabel})`,
+      link: `/leave`,
+    });
+
     return res.json({ success: true, data: leave });
   } catch (error) {
     console.error("Create Leave Error:", error);
@@ -355,6 +379,20 @@ export const updateLeaveStatus = async (req, res) => {
     const previousStatus = leave.status;
     leave.status = status;
     await leave.save();
+
+    if (previousStatus !== status && (status === LeaveStatus.APPROVED || status === LeaveStatus.REJECTED)) {
+      const startLabel = moment(leave.startDate).tz(TZ).format("DD MMM YYYY");
+      dispatchNotifications({
+        recipientUserIds: [employee.userId],
+        actorId: req.session?.userId,
+        tenantId: leave.tenantId || req.tenantId || null,
+        organizationId: leave.organizationId || req.organizationId,
+        type: status === LeaveStatus.APPROVED ? "LEAVE_APPROVED" : "LEAVE_REJECTED",
+        title: `Leave ${status === LeaveStatus.APPROVED ? "Approved" : "Rejected"}`,
+        message: `Your ${leave.type} leave from ${startLabel} was ${status.toLowerCase()}.`,
+        link: `/leave`,
+      });
+    }
 
     // Send email notification to employee
     try {

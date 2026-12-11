@@ -24,10 +24,19 @@ export const getProfile = async (req, res) => {
       const user = await User.findById(session.userId).lean();
       if (!user) return res.status(404).json({ error: "User not found" });
 
+      // Check if user has an employee profile in another org (e.g. Tenant Owner)
+      const anyEmp = await Employee.findOne({
+        userId: session.userId,
+        isDeleted: { $ne: true },
+      })
+        .select("firstName lastName profile_img position")
+        .lean();
+
       const role = user.role || session.role || UserRole.ADMIN;
       return res.json({
-        firstName: role === UserRole.ADMIN ? "Admin" : "",
-        lastName: "",
+        firstName: anyEmp?.firstName || (role === UserRole.ADMIN || role === UserRole.TENANT_OWNER ? "Admin" : ""),
+        lastName: anyEmp?.lastName || "",
+        profile_img: anyEmp?.profile_img || "",
         email: user.email,
         role: role,
         user: { email: user.email, role: role },

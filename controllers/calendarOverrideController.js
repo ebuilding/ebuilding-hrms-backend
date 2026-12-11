@@ -11,7 +11,7 @@ import {
   syncAllCalendarOverridesWithLeaves,
 } from "../utils/leaveReversal.js";
 import { sendCalendarOverrideNotifications } from "../utils/calendarOverrideEmail.js";
-import { orgFilter } from "../utils/orgScope.js";
+import { orgFilter, orgStamp } from "../utils/orgScope.js";
 
 const TIMEZONE = "Asia/Kolkata";
 
@@ -277,6 +277,7 @@ export const createCalendarOverride = async (req, res) => {
       affectedLeaves,
       year,
       createdBy: req.session?.email || "Admin",
+      ...orgStamp(req),
     });
 
     // Notify employees via email asynchronously

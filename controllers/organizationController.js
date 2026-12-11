@@ -72,6 +72,7 @@ export const getMyOrganizations = async (req, res) => {
           timezone: "$org.timezone",
           logo: "$org.logo",
           brandColor: { $ifNull: ["$org.brandColor", "#811c50"] },
+          taskSheetMode: { $ifNull: ["$org.taskSheetMode", "STANDARD_EOD"] },
           address: { $ifNull: ["$org.address", ""] },
           website: { $ifNull: ["$org.website", ""] },
           role: "$role",

@@ -17,6 +17,22 @@ const organizationSchema = new mongoose.Schema(
     brandColor: { type: String, default: "#811c50" },
     address: { type: String, default: "" },
     website: { type: String, default: "" },
+    taskSheetMode: {
+      type: String,
+      enum: ["STANDARD_EOD", "PUNCH_GATE_MORNING_EOD"],
+      default: "STANDARD_EOD",
+    },
+    taskSheetCategories: {
+      type: [String],
+      default: [
+        "Core Work",
+        "Client / Delivery",
+        "Operations",
+        "Meetings",
+        "Support",
+        "Other",
+      ],
+    },
     status: {
       type: String,
       enum: Object.values(OrganizationStatus),

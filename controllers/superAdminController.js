@@ -415,6 +415,7 @@ export const getOrganizations = async (req, res) => {
                 brandColor: 1,
                 address: 1,
                 website: 1,
+                taskSheetMode: { $ifNull: ["$taskSheetMode", "STANDARD_EOD"] },
                 status: 1,
                 createdAt: 1,
                 tenantId: 1,
@@ -638,6 +639,26 @@ export const createOrganizationForTenant = async (req, res) => {
 };
 
 /**
+ * GET /api/super-admin/organizations/:id
+ */
+export const getOrganizationByIdAdmin = async (req, res) => {
+  try {
+    const { id } = req.params;
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return res.status(400).json({ error: "Invalid organization ID" });
+    }
+    const org = await Organization.findById(id).populate("tenantId", "name plan slug").lean();
+    if (!org) {
+      return res.status(404).json({ error: "Organization not found" });
+    }
+    return res.json({ data: org });
+  } catch (error) {
+    console.error("getOrganizationByIdAdmin error:", error);
+    return res.status(500).json({ error: "Failed to fetch organization" });
+  }
+};
+
+/**
  * PATCH /api/super-admin/organizations/:id
  */
 export const updateOrganizationByAdmin = async (req, res) => {
@@ -646,7 +667,7 @@ export const updateOrganizationByAdmin = async (req, res) => {
     if (!mongoose.Types.ObjectId.isValid(id)) {
       return res.status(400).json({ error: "Invalid organization ID" });
     }
-    const { name, industry, timezone, brandColor, address, website, status } = req.body;
+    const { name, industry, timezone, brandColor, address, website, status, taskSheetMode } = req.body;
     const updates = {};
     if (name?.trim()) updates.name = name.trim();
     if (industry !== undefined) updates.industry = industry.trim();
@@ -654,6 +675,9 @@ export const updateOrganizationByAdmin = async (req, res) => {
     if (brandColor !== undefined) updates.brandColor = brandColor.trim();
     if (address !== undefined) updates.address = address.trim();
     if (website !== undefined) updates.website = website.trim();
+    if (["STANDARD_EOD", "PUNCH_GATE_MORNING_EOD"].includes(taskSheetMode)) {
+      updates.taskSheetMode = taskSheetMode;
+    }
     if (status && Object.values(OrganizationStatus).includes(status)) {
       updates.status = status;
     }
@@ -838,7 +862,7 @@ export const getPlatformUsers = async (req, res) => {
           from: "employees",
           localField: "_id",
           foreignField: "userId",
-          pipeline: [{ $project: { firstName: 1, lastName: 1, position: 1 } }, { $limit: 1 }],
+          pipeline: [{ $project: { firstName: 1, lastName: 1, position: 1, profile_img: 1 } }, { $limit: 1 }],
           as: "emp",
         },
       },
@@ -875,6 +899,7 @@ export const getPlatformUsers = async (req, res) => {
                 },
               },
               position: { $ifNull: [{ $arrayElemAt: ["$emp.position", 0] }, "Account User"] },
+              profile_img: { $ifNull: [{ $arrayElemAt: ["$emp.profile_img", 0] }, ""] },
               organizations: {
                 $map: {
                   input: "$orgs",
