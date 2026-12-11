@@ -6,6 +6,8 @@ import Config from "../models/Config.js";
 import Holiday from "../models/Holiday.js";
 import CalendarOverride from "../models/CalendarOverride.js";
 import LeaveApplication from "../models/LeaveApplication.js";
+import Organization from "../models/Organization.js";
+import DailyTaskLog from "../models/DailyTaskLog.js";
 import { getCalendarDaySchedule } from "../utils/calendarSchedule.js";
 import { getCompOffLabelForDate } from "../utils/compOff.js";
 import { restoreBaselineAttendance } from "../utils/attendanceBaseline.js";
@@ -172,7 +174,48 @@ export const clockInOut = async (req, res) => {
       checkOut: null,
     });
 
+    const orgDoc = !isAdminOverride && req.organizationId
+      ? await Organization.findById(req.organizationId).select("taskSheetMode").lean()
+      : null;
+    const isPunchGate = orgDoc?.taskSheetMode === "PUNCH_GATE_MORNING_EOD";
+
     if (openRecord) {
+      if (isPunchGate) {
+        const punchDateStr = moment(openRecord.date).tz(TZ).format("YYYY-MM-DD");
+        const inlineEod = (req.body?.eodUpdate || "").trim();
+        const taskLog = await DailyTaskLog.findOne({
+          organizationId: req.organizationId,
+          userId: employee.userId,
+          date: punchDateStr,
+        });
+        if (!inlineEod && !taskLog?.eodUpdate?.trim()) {
+          return res.status(400).json({
+            error: "Please submit Today's Update (EOD) before clocking out.",
+            code: "EOD_UPDATE_REQUIRED",
+          });
+        }
+        if (inlineEod && !taskLog?.eodUpdate?.trim()) {
+          await DailyTaskLog.findOneAndUpdate(
+            { organizationId: req.organizationId, userId: employee.userId, date: punchDateStr },
+            {
+              $setOnInsert: {
+                tenantId: req.tenantId || req.session?.tenantId || null,
+                organizationId: req.organizationId,
+                userId: employee.userId,
+                date: punchDateStr,
+                month: punchDateStr.slice(0, 7),
+              },
+              $set: {
+                eodUpdate: inlineEod,
+                status: "SUBMITTED",
+                submittedAt: new Date(),
+              },
+            },
+            { upsert: true }
+          );
+        }
+      }
+
       openRecord.checkOut = now;
       const duration = Math.max(
         0,
@@ -218,6 +261,42 @@ export const clockInOut = async (req, res) => {
       employeeId: employee._id,
       date: { $gte: todayStart, $lte: todayEnd },
     });
+
+    if (isPunchGate && (!existing || !existing.checkIn)) {
+      const todayStr = moment(now).tz(TZ).format("YYYY-MM-DD");
+      const inlinePlan = (req.body?.morningPlan || "").trim();
+      const taskLog = await DailyTaskLog.findOne({
+        organizationId: req.organizationId,
+        userId: employee.userId,
+        date: todayStr,
+      });
+      if (!inlinePlan && !taskLog?.morningPlan?.trim()) {
+        return res.status(400).json({
+          error: "Please log Today's Plan before clocking in.",
+          code: "MORNING_PLAN_REQUIRED",
+        });
+      }
+      if (inlinePlan && !taskLog?.morningPlan?.trim()) {
+        await DailyTaskLog.findOneAndUpdate(
+          { organizationId: req.organizationId, userId: employee.userId, date: todayStr },
+          {
+            $setOnInsert: {
+              tenantId: req.tenantId || req.session?.tenantId || null,
+              organizationId: req.organizationId,
+              userId: employee.userId,
+              date: todayStr,
+              month: todayStr.slice(0, 7),
+            },
+            $set: {
+              morningPlan: inlinePlan,
+              status: taskLog?.eodUpdate?.trim() ? "SUBMITTED" : "PLAN_LOGGED",
+              planLoggedAt: new Date(),
+            },
+          },
+          { upsert: true }
+        );
+      }
+    }
 
     if (!existing) {
       const compoffLabel = await getCompOffLabelForDate(todayStart);
